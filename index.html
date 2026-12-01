@@ -116,6 +116,7 @@
   .acts button, .bigbtn { min-height: 48px; border: 0; border-radius: 12px; font-weight: 800; font-size: 15px; }
   .acts button:active, .bigbtn:active, .toggle button:active { transform: scale(.97); }
   .acts .full { background: #1b5e20; color: #fff; } .acts .clutch { background: var(--orange); color: #fff; } .acts .skip { background: var(--chip); color: var(--ink); }
+  .acts .on { outline: 3px solid var(--ink); outline-offset: 2px; }
   .bigbtn { width: 100%; background: var(--chip); color: var(--ink); }
   .bigbtn.on { background: #2E7D6B; color: #fff; }
   .row { display: flex; gap: 8px; align-items: center; }
@@ -511,8 +512,25 @@ function recountTeam(h) {
 }
 function inThisWeek(h, ymd) { return h.week.some(d => d.date === ymd) && h.week.some(d => d.isToday); }
 
+function loggedKind(L) {
+  if (!L) return '';
+  return /Skipped/.test(L.status) ? 'skipped' : /Clutch/.test(L.status) ? 'clutch' : /Completed/.test(L.status) ? 'full' : '';
+}
+
 function quick(kind) {
   const h = home, w = h.workout;
+  // Second tap on the option already logged → undo (phone logs only; Garmin activities stay)
+  if (h.logged && h.logged.source !== 'Garmin' && loggedKind(h.logged) === kind) {
+    act('quick', { date: h.date, kind: kind }, 'Undone — not logged', x => {
+      x.logged = null;
+      const d = x.week.find(d => d.date === x.date);
+      if (d) d.status = 'planned';
+      const k = x.scorecard.keys.list.find(k => k.date === x.date);
+      if (k) { k.done = false; x.scorecard.keys.done = x.scorecard.keys.list.filter(k => k.done).length; }
+      if (x.team.isJointDay && inThisWeek(x, x.date)) x.scorecard.team.joint = false;
+    });
+    return;
+  }
   const label = { full: 'Full ✓', clutch: 'Clutch ✓ — counts as done', skipped: 'Logged as skipped' }[kind];
   const body = { date: h.date, kind: kind };
   if (h.team.isJointDay && kind !== 'skipped') body.mode = jointMode;
@@ -634,11 +652,14 @@ function renderHome(h) {
       }
       if (h.date > (h.today || todayYmd())) {
         wc.appendChild(el('div', { class: 'planned-line', text: '🗓 Planned — log it on the day' }));
-      } else wc.appendChild(el('div', { class: 'acts' }, [
-        el('button', { class: 'full', type: 'button', text: '✓ Full', onclick: () => quick('full') }),
-        el('button', { class: 'clutch', type: 'button', text: '⚡ Clutch', onclick: () => quick('clutch') }),
-        el('button', { class: 'skip', type: 'button', text: 'Skip', onclick: () => quick('skipped') }),
-      ]));
+      } else {
+        const lk = h.logged && h.logged.source !== 'Garmin' ? loggedKind(h.logged) : '';
+        const b = (kind, cls, text) => el('button', { class: cls + (lk === kind ? ' on' : ''), type: 'button',
+          text: lk === kind ? text + ' · undo' : text, onclick: () => quick(kind) });
+        wc.appendChild(el('div', { class: 'acts' }, [
+          b('full', 'full', '✓ Full'), b('clutch', 'clutch', '⚡ Clutch'), b('skipped', 'skip', 'Skip'),
+        ]));
+      }
     }
   } else {
     wc.appendChild(el('div', { class: 'muted', text: 'Nothing planned.' }));

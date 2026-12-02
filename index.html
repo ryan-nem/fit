@@ -502,7 +502,9 @@ function act(apiName, body, msg, change) {
     saveHomeCache(h);
   }).catch(e => {
     home = before; renderHome(home);
-    toast('Not saved — ' + e.message, 4500);
+    const m = /Unknown option/i.test(e.message) && body && body.kind === 'undo'
+      ? 'Undo needs the FitV17 backend update — not removed' : e.message;
+    toast('Not saved — ' + m, 4500);
   });
 }
 
@@ -521,7 +523,9 @@ function quick(kind) {
   const h = home, w = h.workout;
   // Second tap on the option already logged → undo (phone logs only; Garmin activities stay)
   if (h.logged && h.logged.source !== 'Garmin' && loggedKind(h.logged) === kind) {
-    act('quick', { date: h.date, kind: kind }, 'Undone — not logged', x => {
+    // Explicit 'undo' (v17 backend). An older backend rejects it, so the screen reverts with a clear
+    // message instead of quietly logging the same thing again.
+    act('quick', { date: h.date, kind: 'undo' }, 'Undone — not logged', x => {
       x.logged = null;
       const d = x.week.find(d => d.date === x.date);
       if (d) d.status = 'planned';

@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#1F3A5F">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="fit-icon-512.png">
 <style>
@@ -704,6 +705,7 @@ function renderHome(h) {
       el('div', { class: 'row' }, [suppBtn('creatine', '💊', 'Creatine'), suppBtn('vitamins', '🍊', 'Vitamins')]),
       el('div', { class: 'muted', style: 'margin-top:8px',
         text: 'This week: creatine ' + sp.week.creatine + '/' + sp.week.days + ' · vitamins ' + sp.week.vitamins + '/' + sp.week.days }),
+      pushRow(),
     ]));
   }
 
@@ -752,6 +754,49 @@ function renderHome(h) {
     el('div', { text: g.connected ? '⌚ Garmin ' + (g.lastSync ? 'synced ' + new Date(g.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'not synced yet') : '⌚ Garmin not connected' }),
     el('button', { class: 'smalllink', type: 'button', text: 'Log sets / notes for this day', onclick: () => load(h.date) }),
   ]));
+}
+
+// ── v21: real notifications (Web Push via the backend + Supabase sender) ──
+const VAPID_PUB = 'BPy16eNpryGI9qxusE21QnPOlU01fGO24wjUIO8o_abnwGLMTt7hhFtlLZAb83NqKql4tF7Neh8I30Vtz6UyI30';
+const isStandalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOn = () => pushSupported() && Notification.permission === 'granted' && (() => { try { return !!localStorage.getItem('fit.push'); } catch (e) { return false; } })();
+function b64u(s) { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+const swReady = pushSupported() ? navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).catch(e => { console.warn(e); return null; }) : Promise.resolve(null);
+
+async function pushSubscribe(quiet) {
+  const reg = await swReady;
+  if (!reg) throw new Error('Notifications aren\'t available here.');
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUB) });
+  const r = await api('pushsub', { body: { sub: sub.toJSON() } });
+  try { localStorage.setItem('fit.push', todayYmd()); } catch (e) {}
+  if (!quiet && r.test && !r.test.ok) toast('Saved, but the test notification failed: ' + r.test.error, 6000);
+  return r;
+}
+async function enablePush() {
+  try {
+    const perm = await Notification.requestPermission();   // must be the first thing in the tap
+    if (perm !== 'granted') { toast('Notifications are off. Turn them on in Settings → Notifications → fit.', 5000); return; }
+    toast('Turning on notifications…', 4000);
+    await pushSubscribe(false);
+    toast('Notifications on ✓', 2500);
+    if (home) renderHome(home);
+  } catch (e) { toast('Couldn\'t turn on notifications: ' + (e && e.message || e), 6000); }
+}
+// Keep the subscription fresh: re-send it once a day when notifications are on
+(function () {
+  if (!pushOn()) return;
+  let last = ''; try { last = localStorage.getItem('fit.push') || ''; } catch (e) {}
+  if (last !== todayYmd()) setTimeout(() => pushSubscribe(true).catch(e => console.warn(e)), 4000);
+})();
+function pushRow() {
+  if (pushOn()) return null;
+  if (!pushSupported() || !isStandalone()) return el('div', { class: 'muted', style: 'margin-top:8px',
+    text: '🔔 For 7 AM nudges: in Safari, Share → Add to Home Screen, then open fit from that icon.' });
+  if (Notification.permission === 'denied') return el('div', { class: 'muted', style: 'margin-top:8px',
+    text: '🔔 Notifications are blocked. Turn them on in Settings → Notifications → fit.' });
+  return el('button', { class: 'teamlink', type: 'button', style: 'margin-top:8px', text: '🔔 Turn on notifications', onclick: enablePush });
 }
 
 $('#tabHome').addEventListener('click', () => loadHome(home ? home.date : '', false));

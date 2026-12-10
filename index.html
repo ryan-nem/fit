@@ -589,7 +589,8 @@ function renderHome(h) {
   const s = h.scorecard;
 
   app.appendChild(el('div', { class: 'tiles' }, [
-    tile('Marathon est.', s.predicted ? s.predicted.value : '—', s.predicted ? s.predicted.range + ' · goal 3:20' : 'Needs an LT test', s.predicted && s.predicted.onTrack ? 'good' : ''),
+    // Mesa deferred to 2028 (Dec 8): no goal race, so the marathon estimate is parked until the next block.
+    tile('Block', 'Rebuild', '4/wk · 3 key · to Feb 7'),
     tile('Consistency', s.consistency.pct + '%', '🔥 ' + s.consistency.streak + '-day streak'),
     tile('Key sessions', s.keys.done + '/' + s.keys.total, s.keys.list.map(k => k.day + (k.done ? ' ✓' : '')).join(' · ') || 'this week'),
     tile('Team', s.team.count + '/2', (s.team.pilates ? 'Pilates ✓ · ' : 'Pilates · ') + (s.team.joint ? 'Lift ✓' : 'Lift') + (s.team.streak ? ' · ' + s.team.streak + ' wk' : '')),

@@ -695,8 +695,12 @@ function renderHome(h) {
           x.supps.week[kind] = Math.max(0, x.supps.week[kind] + (was ? -1 : 1));
         });
       } });
+    // v20: 🔔 after 7 AM on today until both are checked
+    const now = new Date();
+    const bell = (h.date === todayYmd()) && sp.dueHour !== undefined && now.getHours() >= sp.dueHour && !(sp.creatine && sp.vitamins);
     app.appendChild(el('section', { class: 'card' }, [
-      el('h2', { text: '💊 Supplements' }),
+      el('h2', { text: bell ? '🔔 Supplements' : '💊 Supplements' }),
+      bell ? el('div', { class: 'banner', text: (!sp.creatine && !sp.vitamins ? 'Creatine + vitamins' : (!sp.creatine ? 'Creatine' : 'Vitamins')) + ' not checked yet today.' }) : null,
       el('div', { class: 'row' }, [suppBtn('creatine', '💊', 'Creatine'), suppBtn('vitamins', '🍊', 'Vitamins')]),
       el('div', { class: 'muted', style: 'margin-top:8px',
         text: 'This week: creatine ' + sp.week.creatine + '/' + sp.week.days + ' · vitamins ' + sp.week.vitamins + '/' + sp.week.days }),

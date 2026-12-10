@@ -671,8 +671,12 @@ function renderHome(h) {
   }
   app.appendChild(wc);
 
-  const cc = el('section', { class: 'card' }, [el('h2', { text: '🧱 Core · ' + h.core.minutes + ' min' }), el('div', { class: 'wname', text: h.core.title })]);
-  cc.appendChild(el('div', { class: 'row' }, [
+  // Back / procedure rest days (backend sets core.none): no core video
+  const restCore = h.core.none && !h.core.done;
+  const cc = el('section', { class: 'card' }, restCore
+    ? [el('h2', { text: '🧱 Core · rest' }), el('div', { class: 'muted', text: 'No core today. Let the back settle.' })]
+    : [el('h2', { text: '🧱 Core · ' + h.core.minutes + ' min' }), el('div', { class: 'wname', text: h.core.title })]);
+  if (!restCore) cc.appendChild(el('div', { class: 'row' }, [
     el('a', { class: 'play', href: h.core.url, target: '_blank', rel: 'noopener', text: '▶ Play' }),
     el('button', { class: 'bigbtn' + (h.core.done ? ' on' : ''), type: 'button', text: h.core.done ? 'Core ✓' : 'Mark core done',
       onclick: () => { const was = h.core.done; act('quick', { date: h.date, kind: 'core' }, was ? 'Core un-checked' : 'Core ✓', x => { x.core.done = !was; }); } }),

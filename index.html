@@ -757,7 +757,15 @@ function renderHome(h) {
 }
 
 // ── v21: real notifications (Web Push via the backend + Supabase sender) ──
-const VAPID_PUB = 'BPy16eNpryGI9qxusE21QnPOlU01fGO24wjUIO8o_abnwGLMTt7hhFtlLZAb83NqKql4tF7Neh8I30Vtz6UyI30';
+// The public notification key comes from the backend (Script Properties), so it can be changed without editing this page.
+async function vapidPub() {
+  const r = await api('pushkey');
+  if (!r || !r.key) throw new Error('Notification key isn\'t set up on the backend yet.');
+  return r.key;
+}
+function sameKey(sub, key) {
+  try { const a = new Uint8Array(sub.options.applicationServerKey), b = b64u(key); return a.length === b.length && a.every((v, i) => v === b[i]); } catch (e) { return false; }
+}
 const isStandalone = () => window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pushOn = () => pushSupported() && Notification.permission === 'granted' && (() => { try { return !!localStorage.getItem('fit.push'); } catch (e) { return false; } })();
@@ -767,8 +775,10 @@ const swReady = pushSupported() ? navigator.serviceWorker.register('sw.js').then
 async function pushSubscribe(quiet) {
   const reg = await swReady;
   if (!reg) throw new Error('Notifications aren\'t available here.');
+  const key = await vapidPub();
   let sub = await reg.pushManager.getSubscription();
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUB) });
+  if (sub && !sameKey(sub, key)) { await sub.unsubscribe(); sub = null; }   // key was changed: re-subscribe
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
   const r = await api('pushsub', { body: { sub: sub.toJSON() } });
   try { localStorage.setItem('fit.push', todayYmd()); } catch (e) {}
   if (!quiet && r.test && !r.test.ok) toast('Saved, but the test notification failed: ' + r.test.error, 6000);
